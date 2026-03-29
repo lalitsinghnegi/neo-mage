@@ -1,0 +1,672 @@
+<html lang="en">
+    <head>
+        <base target="_blank">
+
+
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Neon Pixel RPG - Pets &amp; Bosses Edition</title>
+    <style>
+        body { margin: 0; overflow: hidden; background-color: #111; color: white; font-family: 'Segoe UI', sans-serif; }
+        canvas { display: block; image-rendering: pixelated; }
+        
+        #ui, #currency-ui { position: absolute; top: 20px; left: 20px; pointer-events: none; text-shadow: 0 0 5px #000; z-index: 10; }
+        #currency-ui { left: auto; right: 20px; text-align: right; pointer-events: auto; }
+        h1 { margin: 0; font-size: 24px; text-transform: uppercase; letter-spacing: 2px; text-shadow: 0 0 10px var(--theme-color, #0ff); }
+        p { margin: 5px 0; font-size: 18px; font-weight: bold; }
+        .health-bar-container { width: 200px; height: 20px; background: #333; border: 2px solid #555; border-radius: 10px; overflow: hidden; margin-top: 10px;}
+        #health-bar { width: 100%; height: 100%; background: var(--theme-color, #0ff); transition: width 0.1s; }
+        
+        #boss-ui { position: absolute; top: 20px; left: 50%; transform: translateX(-50%); width: 600px; text-align: center; pointer-events: none; z-index: 15; text-shadow: 0 0 10px #f00;}
+        #boss-ui h2 { margin: 0 0 10px 0; font-size: 32px; color: #ff3366; text-transform: uppercase; letter-spacing: 5px; }
+        .boss-bar-container { width: 100%; height: 30px; background: #222; border: 3px solid #555; border-radius: 5px; overflow: hidden; box-shadow: 0 0 20px rgba(255, 0, 0, 0.5); }
+        #boss-health-bar { width: 100%; height: 100%; background: #ff3366; transition: width 0.1s; }
+
+        .screen { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.85); display: flex; flex-direction: column; align-items: center; justify-content: center; z-index: 20; }
+        #pause-screen { background: rgba(0,0,0,0.6); backdrop-filter: blur(4px); }
+        .hidden { display: none !important; }
+        h2 { font-size: 48px; margin-bottom: 10px; text-transform: uppercase; text-shadow: 0 0 20px #fff; text-align: center; }
+        
+        .card-container { display: flex; gap: 20px; margin-top: 20px; flex-wrap: wrap; justify-content: center; max-width: 900px; }
+        .card { background: #222; border: 2px solid #555; border-radius: 10px; padding: 20px; width: 200px; text-align: center; cursor: pointer; transition: 0.2s; pointer-events: auto; }
+        .card:hover { border-color: #fff; transform: translateY(-5px); box-shadow: 0 10px 20px rgba(255,255,255,0.2); }
+        .card h3 { margin: 0 0 10px 0; font-size: 18px; }
+        
+        button.btn { background: #333; color: #fff; border: 2px solid #555; padding: 15px 30px; font-size: 20px; font-weight: bold; cursor: pointer; border-radius: 5px; margin: 10px; transition: 0.2s; pointer-events: auto;}
+        button.btn:hover { background: #fff; color: #000; }
+        button.btn-icon { padding: 5px; line-height: 0; display: inline-flex; align-items: center; justify-content: center; }
+        .locked { opacity: 0.5; cursor: not-allowed; }
+        .locked::after { content: ' (Locked)'; font-size: 14px; display: block;}
+        .equipped { border-color: #0f0 !important; box-shadow: 0 0 15px #0f0; }
+    </style>
+</head>
+<body>
+
+    <div id="ui" class="hidden">
+        <h1 id="title-text">Neon Mage</h1>
+        <p>Level: <span id="level-display">1</span></p>
+        <p>XP: <span id="xp-display">0</span></p>
+        <div class="health-bar-container"><div id="health-bar"></div></div>
+    </div>
+    
+    <div id="currency-ui" class="hidden">
+        <h1 style="color: #ffcc00; text-shadow: 0 0 10px #ffcc00; display: inline-block; margin-right: 15px; vertical-align: middle;">Coins: <span id="coin-display">0</span></h1>
+        <button class="btn btn-icon" id="pause-btn" onclick="togglePause()"><canvas width="30" height="27"></canvas></button>
+    </div>
+
+    <div id="boss-ui" class="hidden">
+        <h2 id="boss-name">Void Overlord</h2>
+        <div class="boss-bar-container"><div id="boss-health-bar"></div></div>
+    </div>
+
+    <div id="start-screen" class="screen">
+        <h2 style="color: #0ff; text-shadow: 0 0 20px #0ff;">Neon Pixel RPG</h2>
+        <p style="font-size: 24px; color: #ffcc00;">Total Coins: <span id="menu-coins">0</span></p>
+        <div class="card-container">
+            <button class="btn" style="border-color: #0ff; color: #0ff;" onclick="openCharacterSelect()">Play Game</button>
+            <button class="btn" style="border-color: #ffcc00; color: #ffcc00;" onclick="openShop(false)">Shop (Pets &amp; Hats)</button>
+        </div>
+    </div>
+
+    <div id="class-screen" class="screen hidden">
+        <h2>Choose Your Element</h2>
+        <div class="card-container" id="class-container"></div>
+        <button class="btn" onclick="goBack()">Back</button>
+    </div>
+
+    <div id="shop-screen" class="screen hidden">
+        <h2 style="color: #ffcc00;">The Item Shop</h2>
+        <p style="font-size: 24px; color: #ffcc00;">Coins: <span id="shop-coins">0</span></p>
+        <div class="card-container" id="shop-container"></div>
+        <button class="btn" onclick="goBack()">Back</button>
+    </div>
+
+    <div id="upgrade-screen" class="screen hidden">
+        <h2 style="color: #0ff;">Level Up!</h2>
+        <div class="card-container" id="upgrade-cards"></div>
+        <button class="btn" style="margin-top: 30px; border-color: #ffcc00; color: #ffcc00;" onclick="openShop(true)">Visit Shop</button>
+    </div>
+
+    <div id="pause-screen" class="screen hidden">
+        <h2 style="color: #fff;">PAUSED</h2>
+        <button class="btn" onclick="togglePause()">Resume</button>
+        <button class="btn" onclick="location.reload()" style="border-color: #ff3366; color: #ff3366;">Quit to Menu</button>
+    </div>
+
+    <div id="game-over" class="screen hidden">
+        <h2 style="color: #ff3366; text-shadow: 0 0 20px #ff3366;" id="end-title">YOU DIED</h2>
+        <p>You reached Level <span id="final-level"></span></p>
+        <p style="color: #ffcc00;">Coins Collected: <span id="final-coins"></span></p>
+        <button class="btn" onclick="location.reload()">Main Menu</button>
+    </div>
+
+    <canvas id="gameCanvas" width="565" height="678"></canvas>
+
+<script>
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    canvas.width = window.innerWidth; canvas.height = window.innerHeight;
+
+    let gameState = 'MENU'; let shopReturnState = 'MENU';
+    let isPaused = false;
+    let frame = 0; let playerColorMain = '#0ff'; let playerDarkColor = '#0055ff';
+    let bossActive = false; let bossEntity = null;
+    let runCoins = 0; let totalCoins = parseInt(localStorage.getItem('neonCoins')) || 0;
+
+    let unlocks = JSON.parse(localStorage.getItem('neonUnlocks')) || { 'Arcane': true, 'Fire': true, 'Void': true };
+    let equipped = JSON.parse(localStorage.getItem('neonEquipped')) || { hat: null, pet: null };
+
+    const shopItems = [
+        { id: 'Arcane', name: 'Arcane Mage', type: 'color', main: '#0ff', dark: '#0055ff', cost: 0 },
+        { id: 'Fire', name: 'Fire Mage', type: 'color', main: '#ffaa00', dark: '#cc0000', cost: 0 },
+        { id: 'Void', name: 'Void Mage', type: 'color', main: '#cc00ff', dark: '#5500aa', cost: 0 },
+        { id: 'Toxic', name: 'Toxic Mage', type: 'color', main: '#00ff00', dark: '#005500', cost: 100 },
+        { id: 'Hat_Crown', name: 'Golden Crown', type: 'hat', main: '#ffcc00', cost: 150 },
+        { id: 'Pet_Bot', name: 'Float-Bot (Pet)', type: 'pet', main: '#00aaff', cost: 300 }
+    ];
+
+    const keys = { w: false, a: false, s: false, d: false, ' ': false };
+    window.addEventListener('keydown', e => { 
+        if (keys.hasOwnProperty(e.key.toLowerCase())) keys[e.key.toLowerCase()] = true; 
+        if (e.key === ' ') keys[' '] = true; 
+        if (e.key.toLowerCase() === 'p' || e.key === 'Escape') togglePause();
+    });
+    window.addEventListener('keyup', e => { 
+        if (keys.hasOwnProperty(e.key.toLowerCase())) keys[e.key.toLowerCase()] = false; 
+        if (e.key === ' ') keys[' '] = false; 
+    });
+
+    function togglePause() {
+        if (gameState === 'PLAYING') {
+            isPaused = true; gameState = 'PAUSED'; document.getElementById('pause-screen').classList.remove('hidden');
+        } else if (gameState === 'PAUSED') {
+            isPaused = false; gameState = 'PLAYING'; document.getElementById('pause-screen').classList.add('hidden');
+        }
+    }
+
+    const player = {
+        x: canvas.width / 2, y: canvas.height / 2, radius: 20, speed: 5, hp: 100, maxHp: 100, level: 1, xp: 0, xpNeeded: 50, animFrame: 0, walkTick: 0,
+        petX: canvas.width / 2, petY: canvas.height / 2,
+        spaceAttack: { radius: 100, cooldown: 40, currentTick: 0, attacking: false, pulse: 0, damage: 25 },
+        magicMissile: { unlocked: false, cooldown: 60, currentTick: 0, damage: 15, speed: 10 },
+        aura: { unlocked: false, radius: 80, damage: 0.5 },
+        orbitals: { unlocked: false, count: 1, radius: 80, speed: 0.05, damage: 20, angle: 0 },
+        flameTrail: { unlocked: false, cooldown: 10, currentTick: 0, damage: 5, life: 100 }
+    };
+
+    let projectiles = []; let enemyProjectiles = []; let particles = []; let floorEffects = [];
+    let playerSprites = []; let bladeSprite; let fireSprite; let projSprite; let auraSprite; let coinSprite;
+    let hatSprite; let petSprite;
+
+    function createPixelSprite(matrix, palette, scale) {
+        const c = document.createElement('canvas'); c.width = matrix[0].length * scale; c.height = matrix.length * scale;
+        const cCtx = c.getContext('2d');
+        for (let y = 0; y < matrix.length; y++) {
+            for (let x = 0; x < matrix[y].length; x++) {
+                if (matrix[y][x] !== 0) { cCtx.fillStyle = palette[matrix[y][x]]; cCtx.fillRect(x * scale, y * scale, scale, scale); }
+            }
+        }
+        return c;
+    }
+
+    const spriteScale = 4;
+    
+    // Pause Icon
+    const pauseIconMatrix = [ [1,1,1,1,1,1,1,1,1,1], [1,0,0,0,0,0,0,0,0,1], [1,0,2,2,0,0,2,2,0,1], [1,0,2,2,0,0,2,2,0,1], [1,0,2,2,0,0,2,2,0,1], [1,0,2,2,0,0,2,2,0,1], [1,0,2,2,0,0,2,2,0,1], [1,0,0,0,0,0,0,0,0,1], [1,1,1,1,1,1,1,1,1,1] ];
+    document.getElementById('pause-btn').appendChild(createPixelSprite(pauseIconMatrix, {1: '#555', 2: '#fff'}, 3));
+
+    // Player Matrices (Sword Removed)
+    const pF1 = [[0,0,0,0,0,1,1,1,0,0,0,0,0,0],[0,0,0,0,1,3,3,3,1,0,0,0,0,0],[0,0,0,1,3,2,2,3,3,1,0,0,0,0],[0,0,1,3,2,2,2,2,3,1,0,0,0,0],[0,0,1,3,3,2,2,3,3,1,0,0,0,0],[0,0,0,1,1,1,1,1,1,0,0,0,0,0],[0,0,1,1,3,3,3,3,1,1,0,0,0,0],[0,1,3,1,1,3,3,1,1,3,1,0,0,0],[1,3,3,1,1,1,1,1,1,3,3,1,0,0],[1,1,1,1,3,3,3,3,1,1,1,1,0,0],[0,1,1,1,3,3,3,3,1,1,1,0,0,0],[0,0,1,1,1,0,0,1,1,1,0,0,0,0],[0,0,1,3,1,0,0,1,3,1,0,0,0,0],[0,1,3,3,1,0,0,1,3,3,1,0,0,0]];
+    const pF2 = [[0,0,0,0,0,1,1,1,0,0,0,0,0,0],[0,0,0,0,1,3,3,3,1,0,0,0,0,0],[0,0,0,1,3,2,2,3,3,1,0,0,0,0],[0,0,1,3,2,2,2,2,3,1,0,0,0,0],[0,0,1,3,3,2,2,3,3,1,0,0,0,0],[0,0,0,1,1,1,1,1,1,0,0,0,0,0],[0,0,1,1,3,3,3,3,1,1,0,0,0,0],[0,1,3,1,1,3,3,1,1,3,1,0,0,0],[1,3,3,1,1,1,1,1,1,3,3,1,0,0],[1,1,1,1,3,3,3,3,1,1,1,1,0,0],[0,0,1,1,3,3,3,3,1,1,0,0,0,0],[0,0,0,1,1,0,0,1,1,0,0,0,0,0],[0,0,0,1,3,0,0,3,1,0,0,0,0,0],[0,0,1,3,3,0,0,3,3,1,0,0,0,0]];
+    const bladeM = [[0,0,1,1,1],[0,1,2,2,1],[1,2,3,2,0],[1,2,2,1,0],[1,1,0,0,0]];
+    const fireM = [[0,1,0,0],[1,2,1,0],[2,3,2,1],[1,2,1,0]];
+    const projM = [[0,1,1,0],[1,2,2,1],[1,2,2,1],[0,1,1,0]];
+    const coinM = [[0,1,1,0],[1,2,3,1],[1,3,2,1],[0,1,1,0]];
+    
+    // Hats & Pets Matrices
+    const crownM = [[0,1,0,1,0],[1,2,1,2,1],[1,2,2,2,1],[0,1,1,1,0]];
+    const botM = [[0,1,1,1,0],[1,2,3,2,1],[1,2,2,2,1],[0,1,4,1,0]];
+    
+    hatSprite = createPixelSprite(crownM, {1: '#aa7700', 2: '#ffcc00'}, spriteScale);
+    petSprite = createPixelSprite(botM, {1: '#555', 2: '#ccc', 3: '#00aaff', 4: '#0ff'}, spriteScale * 1.5);
+
+    // Enemies (Truncated Sprite Data for brevity, retaining your structures)
+    const slimeS = [createPixelSprite([[0,0,0,0,0,0,0,0],[0,0,0,1,1,1,0,0],[0,0,1,1,3,1,1,0],[0,1,1,1,1,1,1,1],[1,1,4,1,1,4,1,1],[1,1,1,2,2,1,1,1],[1,2,2,2,2,2,2,1],[1,1,1,2,2,1,1,1]], {1:'#00ff00', 2:'#00aa00', 3:'#fff', 4:'#003300'}, spriteScale), createPixelSprite([[0,0,0,0,0,0,0,0],[0,0,0,0,0,0,0,0],[0,0,1,1,1,1,1,0],[0,1,1,3,1,1,1,1],[1,1,4,1,1,4,1,1],[1,1,1,2,2,1,1,1],[1,2,2,2,2,2,2,1],[1,1,1,2,2,1,1,1]], {1:'#00ff00', 2:'#00aa00', 3:'#fff', 4:'#003300'}, spriteScale)];
+    const gruntS = [createPixelSprite([[0,0,1,1,1,1,0,0],[0,1,3,3,3,3,1,0],[1,2,4,4,4,4,2,1],[1,1,3,3,3,3,1,1],[0,1,1,1,1,1,1,0],[0,2,2,1,1,2,2,0],[0,1,1,0,0,1,1,0],[0,1,1,0,0,1,1,0]], {1:'#ff3366', 2:'#aa0033', 3:'#222', 4:'#0ff'}, spriteScale*1.5), createPixelSprite([[0,0,1,1,1,1,0,0],[0,1,3,3,3,3,1,0],[1,2,4,4,4,4,2,1],[1,1,3,3,3,3,1,1],[0,1,1,1,1,1,1,0],[0,2,2,1,1,2,2,0],[0,0,1,1,0,1,1,0],[0,1,1,0,0,0,0,0]], {1:'#ff3366', 2:'#aa0033', 3:'#222', 4:'#0ff'}, spriteScale*1.5)];
+    const batS = [createPixelSprite([[1,0,0,0,0,0,0,1],[1,1,0,0,0,0,1,1],[2,1,1,3,3,1,1,2],[0,1,2,4,4,2,1,0],[0,0,1,1,1,1,0,0],[0,0,0,5,5,0,0,0]], {1:'#5500aa', 2:'#330066', 3:'#222', 4:'#ff0000', 5:'#fff'}, spriteScale), createPixelSprite([[0,0,0,0,0,0,0,0],[1,1,0,0,0,0,1,1],[1,2,1,3,3,1,2,1],[0,1,2,4,4,2,1,0],[0,0,1,1,1,1,0,0],[0,0,0,5,5,0,0,0]], {1:'#5500aa', 2:'#330066', 3:'#222', 4:'#ff0000', 5:'#fff'}, spriteScale)];
+    const golemS = [createPixelSprite([[0,0,1,1,1,1,0,0],[0,1,2,2,2,2,1,0],[1,2,1,1,1,1,2,1],[1,2,1,3,3,1,2,1],[1,2,1,1,1,1,2,1],[0,1,2,2,2,2,1,0],[0,1,1,0,0,1,1,0],[0,1,1,0,0,1,1,0]], {1:'#888', 2:'#555', 3:'#f00'}, spriteScale*2), createPixelSprite([[0,0,1,1,1,1,0,0],[0,1,2,2,2,2,1,0],[1,2,1,1,1,1,2,1],[1,2,1,3,3,1,2,1],[1,2,1,1,1,1,2,1],[0,1,2,2,2,2,1,0],[0,0,1,1,0,1,1,0],[0,0,1,1,0,0,0,0]], {1:'#888', 2:'#555', 3:'#f00'}, spriteScale*2)];
+
+    const boss1S = [createPixelSprite([[0,1,1,0],[1,2,2,1],[1,3,3,1],[1,1,1,1],[0,1,1,0]], {1:'#330000', 2:'#ff0000', 3:'#fff'}, spriteScale*8), createPixelSprite([[0,1,1,0],[1,2,2,1],[1,3,3,1],[1,1,1,1],[1,0,0,1]], {1:'#330000', 2:'#ff0000', 3:'#fff'}, spriteScale*8)];
+    const boss2S = [createPixelSprite([[1,0,0,1],[1,2,2,1],[0,2,2,0],[2,3,3,2],[2,2,2,2],[1,0,0,1]], {1:'#ff5500', 2:'#cc0000', 3:'#ffff00'}, spriteScale*9), createPixelSprite([[0,1,1,0],[1,2,2,1],[0,2,2,0],[2,3,3,2],[2,2,2,2],[0,1,1,0]], {1:'#ff5500', 2:'#cc0000', 3:'#ffff00'}, spriteScale*9)];
+    const boss3S = [createPixelSprite([[0,1,1,0],[1,2,2,1],[1,3,3,1],[2,2,2,2],[0,1,1,0]], {1:'#00ffff', 2:'#0055aa', 3:'#fff'}, spriteScale*10), createPixelSprite([[0,1,1,0],[1,2,2,1],[1,3,3,1],[2,2,2,2],[1,0,0,1]], {1:'#00ffff', 2:'#0055aa', 3:'#fff'}, spriteScale*10)];
+
+    const enemyTypes = [
+        { name: 'Slime', color: '#00ff00', sprites: slimeS, radius: 15, baseHp: 5, hpScale: 2, baseSpeed: 1.5, speedScale: 0.1, xp: 5, weight: 40, minLevel: 1 },
+        { name: 'Grunt', color: '#ff3366', sprites: gruntS, radius: 20, baseHp: 15, hpScale: 5, baseSpeed: 1.2, speedScale: 0.1, xp: 10, weight: 50, minLevel: 3 },
+        { name: 'Bat', color: '#5500aa', sprites: batS, radius: 12, baseHp: 8, hpScale: 3, baseSpeed: 3.0, speedScale: 0.3, xp: 8, weight: 30, minLevel: 5 },
+        { name: 'Golem', color: '#888', sprites: golemS, radius: 35, baseHp: 100, hpScale: 25, baseSpeed: 0.4, speedScale: 0.02, xp: 30, weight: 15, minLevel: 9 }
+    ];
+
+    const bosses = [
+        { level: 5, name: "King Slime", sprites: slimeS, color: '#00ff00', maxHp: 500, speed: 1.5, cd: 0, scale: 3, isMini: true },
+        { level: 10, name: "Void Overlord", sprites: boss1S, color: '#ff0000', maxHp: 3000, speed: 0.8, projColor: '#ff0000', projSpeed: 8, cd: 60 },
+        { level: 15, name: "Doom Bat", sprites: batS, color: '#5500aa', maxHp: 2500, speed: 3.5, cd: 0, scale: 4, isMini: true },
+        { level: 20, name: "Inferno Behemoth", sprites: boss2S, color: '#ffaa00', maxHp: 8000, speed: 1.2, projColor: '#ff5500', projSpeed: 10, cd: 40 },
+        { level: 25, name: "Iron Golem", sprites: golemS, color: '#888', maxHp: 6000, speed: 0.5, cd: 0, scale: 3, isMini: true },
+        { level: 30, name: "Cyber-Lich", sprites: boss3S, color: '#00ffff', maxHp: 15000, speed: 1.5, projColor: '#00ffff', projSpeed: 14, cd: 25 }
+    ];
+
+    let enemies = []; let coins = [];
+
+    // --- MENUS & SHOP ---
+    document.getElementById('menu-coins').innerText = totalCoins;
+
+    function openCharacterSelect() {
+        document.getElementById('start-screen').classList.add('hidden');
+        document.getElementById('class-screen').classList.remove('hidden');
+        const container = document.getElementById('class-container');
+        container.innerHTML = '';
+        shopItems.filter(i => i.type === 'color').forEach(c => {
+            const btn = document.createElement('button');
+            btn.className = `btn ${unlocks[c.id] ? '' : 'locked'}`;
+            btn.style.borderColor = c.main; btn.style.color = c.main;
+            btn.innerText = c.name;
+            if (unlocks[c.id]) btn.onclick = () => startGame(c.name, c.main, c.dark);
+            container.appendChild(btn);
+        });
+    }
+
+    function openShop(fromUpgrade = false) {
+        shopReturnState = fromUpgrade ? 'UPGRADING' : 'MENU';
+        document.getElementById('start-screen').classList.add('hidden');
+        document.getElementById('upgrade-screen').classList.add('hidden');
+        document.getElementById('shop-screen').classList.remove('hidden');
+        document.getElementById('shop-coins').innerText = totalCoins;
+        renderShop();
+    }
+
+    function renderShop() {
+        const container = document.getElementById('shop-container');
+        container.innerHTML = '';
+        shopItems.forEach(item => {
+            const isUnlocked = unlocks[item.id];
+            const isEquipped = equipped.hat === item.id || equipped.pet === item.id;
+            
+            const card = document.createElement('div'); 
+            card.className = `card ${isEquipped ? 'equipped' : ''}`;
+            card.style.borderColor = item.main;
+            
+            let statusText = isUnlocked ? (isEquipped ? 'Equipped' : 'Click to Equip') : `Cost: ${item.cost} Coins`;
+            card.innerHTML = `<h3 style="color:${item.main}">${item.name}</h3><p style="font-size:14px; color:#aaa">${item.type.toUpperCase()}</p><p>${statusText}</p>`;
+            
+            card.onclick = () => {
+                if (!isUnlocked) {
+                    if (totalCoins >= item.cost) {
+                        totalCoins -= item.cost; unlocks[item.id] = true;
+                        localStorage.setItem('neonCoins', totalCoins); localStorage.setItem('neonUnlocks', JSON.stringify(unlocks));
+                        renderShop(); document.getElementById('shop-coins').innerText = totalCoins;
+                    } else { alert("Not enough coins!"); }
+                } else {
+                    if (item.type === 'hat') equipped.hat = isEquipped ? null : item.id;
+                    if (item.type === 'pet') equipped.pet = isEquipped ? null : item.id;
+                    if (item.type === 'color' && gameState !== 'MENU') {
+                        playerColorMain = item.main; playerDarkColor = item.dark;
+                        document.documentElement.style.setProperty('--theme-color', item.main);
+                        rebuildPlayerSprites();
+                    }
+                    localStorage.setItem('neonEquipped', JSON.stringify(equipped));
+                    renderShop();
+                }
+            };
+            container.appendChild(card);
+        });
+    }
+
+    function goBack() {
+        document.getElementById('shop-screen').classList.add('hidden');
+        document.getElementById('class-screen').classList.add('hidden');
+        if (shopReturnState === 'UPGRADING') {
+            document.getElementById('upgrade-screen').classList.remove('hidden');
+            document.getElementById('coin-display').innerText = runCoins; // Update hud coins if spent
+        } else {
+            document.getElementById('start-screen').classList.remove('hidden');
+            document.getElementById('menu-coins').innerText = totalCoins;
+        }
+    }
+
+    // --- GAME CLASSES ---
+    class Enemy {
+        constructor(x, y, typeInfo, bossData = null) {
+            this.x = x; this.y = y; this.typeInfo = typeInfo; this.bossData = bossData;
+            this.isBoss = !!bossData;
+            this.maxHp = this.isBoss ? bossData.maxHp : typeInfo.baseHp + (player.level * typeInfo.hpScale);
+            this.hp = this.maxHp;
+            this.speed = this.isBoss ? bossData.speed : typeInfo.baseSpeed + (Math.random() * player.level * typeInfo.speedScale);
+            this.radius = this.isBoss ? (bossData.isMini ? 40 : 80) : typeInfo.radius; 
+            this.animFrame = 0; this.walkTick = Math.floor(Math.random() * 10);
+            this.shootTick = 0; this.hitByOrbTick = 0;
+        }
+        update() {
+            const dx = player.x - this.x, dy = player.y - this.y;
+            const dist = Math.hypot(dx, dy);
+            
+            this.x += (dx / dist) * this.speed; this.y += (dy / dist) * this.speed;
+
+            if (this.isBoss && this.bossData.cd > 0) {
+                this.shootTick++;
+                if (this.shootTick >= this.bossData.cd) {
+                    enemyProjectiles.push(new Projectile(this.x, this.y, player, 20, this.bossData.projSpeed, this.bossData.projColor));
+                    this.shootTick = 0;
+                }
+            }
+
+            this.walkTick += this.speed;
+            if (this.walkTick > 15) { this.animFrame = this.animFrame === 0 ? 1 : 0; this.walkTick = 0; }
+
+            if (dist < this.radius + player.radius) {
+                player.hp -= this.isBoss ? (this.bossData.isMini ? 1 : 2) : 0.5; updateUI();
+                if (player.hp <= 0) gameOver();
+            }
+        }
+        draw() {
+            const sprite = this.isBoss ? this.bossData.sprites[this.animFrame] : this.typeInfo.sprites[this.animFrame];
+            const scale = this.isBoss && this.bossData.scale ? this.bossData.scale : 1;
+            
+            if (scale !== 1) {
+                ctx.save(); ctx.translate(this.x, this.y); ctx.scale(scale, scale);
+                ctx.drawImage(sprite, -sprite.width/2, -sprite.height/2); ctx.restore();
+            } else {
+                ctx.drawImage(sprite, this.x - sprite.width/2, this.y - sprite.height/2);
+            }
+            
+            if (!this.isBoss || this.bossData.isMini) {
+                const hpPercent = Math.max(0, this.hp / this.maxHp);
+                const barWidth = this.isBoss ? 60 : 30; const barHeight = 6;
+                const bx = this.x - barWidth / 2; const by = this.y - this.radius - 15;
+                ctx.fillStyle = '#000'; ctx.fillRect(bx - 2, by - 2, barWidth + 4, barHeight + 4);
+                ctx.fillStyle = '#cc0000'; ctx.fillRect(bx, by, barWidth, barHeight);
+                ctx.fillStyle = '#00ff00'; ctx.fillRect(bx, by, barWidth * hpPercent, barHeight);
+            }
+        }
+    }
+
+    class Projectile {
+        constructor(x, y, target, damage, speed, color) {
+            this.x = x; this.y = y; this.damage = damage; this.speed = speed; this.color = color; this.life = 150;
+            const dx = target.x - this.x, dy = target.y - this.y;
+            const dist = Math.hypot(dx, dy);
+            this.vx = (dx / dist) * this.speed; this.vy = (dy / dist) * this.speed;
+            this.sprite = createPixelSprite(projM, {1: color, 2: '#fff'}, spriteScale);
+        }
+        update() { this.x += this.vx; this.y += this.vy; this.life--; }
+        draw() { ctx.drawImage(this.sprite, this.x - this.sprite.width/2, this.y - this.sprite.height/2); }
+    }
+
+    class Particle {
+        constructor(x, y, color) {
+            this.x = x; this.y = y; this.color = color;
+            this.velocity = { x: (Math.random() - 0.5) * 12, y: (Math.random() - 0.5) * 12 };
+            this.life = 1;
+        }
+        update() { this.x += this.velocity.x; this.y += this.velocity.y; this.life -= 0.05; }
+        draw() { ctx.globalAlpha = this.life; ctx.fillStyle = this.color; ctx.fillRect(this.x, this.y, 4, 4); ctx.globalAlpha = 1; }
+    }
+
+    const availableUpgrades = [
+        { id: 'heal', name: "Vitality", desc: "Heal & +20 Max HP", apply: () => { player.maxHp += 20; player.hp = player.maxHp; } },
+        { id: 'speed', name: "Swift Boots", desc: "+Movement Speed", apply: () => player.speed += 0.5 },
+        { id: 'space_dmg', name: "Heavy Strike", desc: "+Spacebar Damage", apply: () => player.spaceAttack.damage += 20 },
+        { id: 'unlock_missile', name: "Magic Missile", desc: "Auto-seeking projectiles", req: () => !player.magicMissile.unlocked, apply: () => player.magicMissile.unlocked = true },
+        { id: 'up_missile_spd', name: "Rapid Missiles", desc: "Missiles fire faster", req: () => player.magicMissile.unlocked, apply: () => player.magicMissile.cooldown = Math.max(10, player.magicMissile.cooldown - 10) },
+        { id: 'unlock_aura', name: "Energy Aura", desc: "Constant damage zone", req: () => !player.aura.unlocked, apply: () => player.aura.unlocked = true },
+        { id: 'up_aura_rad', name: "Aura Expansion", desc: "Larger damage zone", req: () => player.aura.unlocked, apply: () => player.aura.radius += 20 },
+        { id: 'unlock_orbitals', name: "Orbital Blades", desc: "Spinning melee defense", req: () => !player.orbitals.unlocked, apply: () => player.orbitals.unlocked = true },
+        { id: 'unlock_flame', name: "Flame Trail", desc: "Leave damaging fire", req: () => !player.flameTrail.unlocked, apply: () => player.flameTrail.unlocked = true }
+    ];
+
+    function rebuildPlayerSprites() {
+        playerSprites = [createPixelSprite(pF1, { 1: playerColorMain, 2: '#fff', 3: playerDarkColor }, spriteScale), createPixelSprite(pF2, { 1: playerColorMain, 2: '#fff', 3: playerDarkColor }, spriteScale)];
+        bladeSprite = createPixelSprite(bladeM, {1: '#aaa', 2: playerColorMain, 3: '#fff'}, spriteScale);
+        let aM = []; let r = 20;
+        for(let i=0; i<r*2; i++) { aM[i]=[]; for(let j=0; j<r*2; j++) { let dist = Math.hypot(i-r, j-r); aM[i][j] = (dist > r-2 && dist < r) ? 1 : 0; } }
+        auraSprite = createPixelSprite(aM, {1: playerColorMain}, spriteScale);
+    }
+
+    function startGame(className, mainColor, darkColor) {
+        document.getElementById('title-text').innerText = `${className.split(' ')[0]} Mage`;
+        playerColorMain = mainColor; playerDarkColor = darkColor;
+        document.documentElement.style.setProperty('--theme-color', mainColor);
+        
+        rebuildPlayerSprites();
+        fireSprite = createPixelSprite(fireM, {1: '#ff5500', 2: '#ffcc00', 3: '#fff'}, spriteScale * 2);
+        coinSprite = createPixelSprite(coinM, {1: '#aa7700', 2: '#ffcc00', 3: '#fff'}, spriteScale);
+        
+        player.level = 1; player.xp = 0; player.hp = player.maxHp; player.xpNeeded = 50;
+        player.petX = player.x; player.petY = player.y;
+        enemies = []; projectiles = []; enemyProjectiles = []; floorEffects = []; coins = [];
+        runCoins = 0; bossActive = false; bossEntity = null; frame = 0; isPaused = false;
+        
+        document.getElementById('class-screen').classList.add('hidden'); 
+        document.getElementById('ui').classList.remove('hidden');
+        document.getElementById('currency-ui').classList.remove('hidden');
+        gameState = 'PLAYING'; updateUI(); animate(); 
+    }
+
+    function spawnEnemy() {
+        const padding = 50; let x, y;
+        if (Math.random() < 0.5) { x = Math.random() < 0.5 ? -padding : canvas.width + padding; y = Math.random() * canvas.height; } 
+        else { x = Math.random() * canvas.width; y = Math.random() < 0.5 ? -padding : canvas.height + padding; }
+        
+        const availableEnemies = enemyTypes.filter(type => player.level >= type.minLevel);
+        let randomNum = Math.random() * availableEnemies.reduce((s, t) => s + t.weight, 0);
+        let selectedType = availableEnemies[0];
+        for (let type of availableEnemies) { if (randomNum < type.weight) { selectedType = type; break; } randomNum -= type.weight; }
+        enemies.push(new Enemy(x, y, selectedType));
+    }
+
+    function spawnBoss(bossData) {
+        bossActive = true;
+        bossEntity = new Enemy(canvas.width/2, -150, null, bossData);
+        enemies.push(bossEntity);
+        if (!bossData.isMini) {
+            document.getElementById('boss-ui').classList.remove('hidden');
+            document.getElementById('boss-name').innerText = bossData.name;
+            document.getElementById('boss-name').style.color = bossData.color;
+            document.getElementById('boss-health-bar').style.background = bossData.color;
+        }
+    }
+
+    function levelUp() {
+        if (bossActive) return; 
+        gameState = 'UPGRADING'; player.level++; player.xp -= player.xpNeeded; player.xpNeeded = Math.floor(player.xpNeeded * 1.5); updateUI();
+        
+        const container = document.getElementById('upgrade-cards'); container.innerHTML = ''; 
+        let validUpgrades = availableUpgrades.filter(u => !u.req || u.req());
+        const shuffled = validUpgrades.sort(() => 0.5 - Math.random()).slice(0, 3);
+        
+        shuffled.forEach(upgrade => {
+            const card = document.createElement('div'); card.className = 'card';
+            card.innerHTML = `<h3 style="color: ${playerColorMain}">${upgrade.name}</h3><p>${upgrade.desc}</p>`;
+            card.onclick = () => {
+                upgrade.apply(); for(let i=0; i<30; i++) particles.push(new Particle(player.x, player.y, playerColorMain)); 
+                updateUI(); document.getElementById('upgrade-screen').classList.add('hidden'); gameState = 'PLAYING';
+                
+                let nextBoss = bosses.find(b => b.level === player.level);
+                if (nextBoss) spawnBoss(nextBoss);
+            };
+            container.appendChild(card);
+        });
+        document.getElementById('upgrade-screen').classList.remove('hidden');
+    }
+
+    function updateUI() {
+        document.getElementById('level-display').innerText = player.level;
+        document.getElementById('xp-display').innerText = `${player.xp} / ${player.xpNeeded}`;
+        document.getElementById('coin-display').innerText = runCoins;
+        document.getElementById('health-bar').style.width = Math.max(0, (player.hp / player.maxHp) * 100) + '%';
+        if (bossActive && bossEntity && !bossEntity.bossData.isMini) document.getElementById('boss-health-bar').style.width = Math.max(0, (bossEntity.hp / bossEntity.maxHp) * 100) + '%';
+    }
+
+    function gameOver(win = false) {
+        gameState = 'GAMEOVER'; 
+        totalCoins += runCoins; localStorage.setItem('neonCoins', totalCoins);
+        
+        document.getElementById('ui').classList.add('hidden'); document.getElementById('currency-ui').classList.add('hidden');
+        document.getElementById('boss-ui').classList.add('hidden');
+        document.getElementById('game-over').classList.remove('hidden'); 
+        document.getElementById('final-level').innerText = player.level;
+        document.getElementById('final-coins').innerText = runCoins;
+        
+        const title = document.getElementById('end-title');
+        if (win) { title.innerText = "VICTORY"; title.style.color = "#0f0"; title.style.textShadow = "0 0 20px #0f0"; }
+        else { title.innerText = "YOU DIED"; title.style.color = "#ff3366"; title.style.textShadow = "0 0 20px #ff3366"; }
+    }
+
+    function animate() {
+        if (gameState === 'PAUSED') { requestAnimationFrame(animate); return; }
+        
+        requestAnimationFrame(animate);
+        if (gameState === 'MENU' || gameState === 'GAMEOVER') return;
+        
+        ctx.fillStyle = gameState === 'PLAYING' ? 'rgba(17, 17, 17, 0.4)' : 'rgba(17, 17, 17, 0.1)'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        if (gameState === 'PLAYING') {
+            let moving = false;
+            if ((keys.w || keys.ArrowUp) && player.y - player.radius > 0) { player.y -= player.speed; moving = true; }
+            if ((keys.s || keys.ArrowDown) && player.y + player.radius < canvas.height) { player.y += player.speed; moving = true; }
+            if ((keys.a || keys.ArrowLeft) && player.x - player.radius > 0) { player.x -= player.speed; moving = true; }
+            if ((keys.d || keys.ArrowRight) && player.x + player.radius < canvas.width) { player.x += player.speed; moving = true; }
+            if (moving) { player.walkTick++; if (player.walkTick % 10 === 0) player.animFrame = player.animFrame === 0 ? 1 : 0; } else { player.animFrame = 0; }
+
+            // Pet follow logic
+            player.petX += (player.x - 40 - player.petX) * 0.05;
+            player.petY += (player.y - 10 - player.petY) * 0.05 + Math.sin(frame*0.1)*0.5;
+
+            if (player.flameTrail.unlocked && moving) {
+                player.flameTrail.currentTick--;
+                if (player.flameTrail.currentTick <= 0) {
+                    floorEffects.push({ x: player.x, y: player.y, life: player.flameTrail.life, damage: player.flameTrail.damage });
+                    player.flameTrail.currentTick = player.flameTrail.cooldown;
+                }
+            }
+
+            if (player.spaceAttack.currentTick > 0) player.spaceAttack.currentTick--;
+            if (keys[' '] && player.spaceAttack.currentTick === 0) {
+                player.spaceAttack.attacking = true; player.spaceAttack.pulse = 0; player.spaceAttack.currentTick = player.spaceAttack.cooldown;
+                enemies.forEach(e => {
+                    if (Math.hypot(player.x - e.x, player.y - e.y) < player.spaceAttack.radius) { e.hp -= player.spaceAttack.damage; for(let i=0;i<10;i++) particles.push(new Particle(e.x, e.y, '#fff')); }
+                });
+            }
+
+            if (player.magicMissile.unlocked) {
+                if (player.magicMissile.currentTick > 0) player.magicMissile.currentTick--;
+                if (player.magicMissile.currentTick <= 0 && enemies.length > 0) {
+                    let nearest = enemies.reduce((prev, curr) => Math.hypot(player.x - curr.x, player.y - curr.y) < Math.hypot(player.x - prev.x, player.y - prev.y) ? curr : prev);
+                    projectiles.push(new Projectile(player.x, player.y, nearest, player.magicMissile.damage, player.magicMissile.speed, playerColorMain));
+                    player.magicMissile.currentTick = player.magicMissile.cooldown;
+                }
+            }
+
+            if (player.aura.unlocked) {
+                enemies.forEach(e => {
+                    if (Math.hypot(player.x - e.x, player.y - e.y) < player.aura.radius) {
+                        e.hp -= player.aura.damage; if (frame % 15 === 0) particles.push(new Particle(e.x, e.y, playerColorMain)); 
+                    }
+                });
+            }
+
+            if (player.orbitals.unlocked) {
+                player.orbitals.angle += player.orbitals.speed;
+                for (let i = 0; i < player.orbitals.count; i++) {
+                    let angle = player.orbitals.angle + (i * (Math.PI * 2 / player.orbitals.count));
+                    let ox = player.x + Math.cos(angle) * player.orbitals.radius;
+                    let oy = player.y + Math.sin(angle) * player.orbitals.radius;
+                    enemies.forEach(e => {
+                        if (Math.hypot(ox - e.x, oy - e.y) < e.radius + 15 && (frame - e.hitByOrbTick > 15 || !e.hitByOrbTick)) { 
+                            e.hp -= player.orbitals.damage; e.hitByOrbTick = frame; for(let j=0;j<5;j++) particles.push(new Particle(ox, oy, '#fff'));
+                        }
+                    });
+                }
+            }
+
+            for (let i = floorEffects.length - 1; i >= 0; i--) {
+                let f = floorEffects[i]; f.life--;
+                enemies.forEach(e => { if (Math.hypot(f.x - e.x, f.y - e.y) < 25) e.hp -= f.damage/10; });
+                if (f.life <= 0) floorEffects.splice(i, 1);
+            }
+
+            for (let i = projectiles.length - 1; i >= 0; i--) {
+                let p = projectiles[i]; p.update(); let hit = false;
+                for (let j = enemies.length - 1; j >= 0; j--) {
+                    if (Math.hypot(p.x - enemies[j].x, p.y - enemies[j].y) < enemies[j].radius + 10) {
+                        enemies[j].hp -= p.damage; for(let k=0;k<5;k++) particles.push(new Particle(p.x, p.y, p.color)); hit = true; break;
+                    }
+                }
+                if (hit || p.life <= 0) projectiles.splice(i, 1);
+            }
+
+            for (let i = enemyProjectiles.length - 1; i >= 0; i--) {
+                let p = enemyProjectiles[i]; p.update();
+                if (Math.hypot(p.x - player.x, p.y - player.y) < player.radius + 10) {
+                    player.hp -= p.damage; for(let k=0;k<10;k++) particles.push(new Particle(player.x, player.y, '#f00')); updateUI();
+                    enemyProjectiles.splice(i, 1); if (player.hp <= 0) gameOver();
+                } else if (p.life <= 0) { enemyProjectiles.splice(i, 1); }
+            }
+
+            for (let i = coins.length - 1; i >= 0; i--) {
+                let c = coins[i];
+                if (Math.hypot(c.x - player.x, c.y - player.y) < player.radius + 15) {
+                    runCoins += c.value; coins.splice(i, 1); updateUI();
+                }
+            }
+
+            for (let i = enemies.length - 1; i >= 0; i--) {
+                const enemy = enemies[i]; enemy.update();
+                if (enemy.hp <= 0) {
+                    for(let k=0;k<20;k++) particles.push(new Particle(enemy.x, enemy.y, enemy.isBoss ? '#f00' : enemy.typeInfo.color));
+                    
+                    let dropCount = enemy.isBoss ? (enemy.bossData.isMini ? 15 : 50) : (Math.random() < 0.3 ? 1 : 0);
+                    for(let d=0; d<dropCount; d++) coins.push({x: enemy.x + (Math.random()*40-20), y: enemy.y + (Math.random()*40-20), value: enemy.isBoss ? (enemy.bossData.isMini ? 2 : 5) : 1 });
+
+                    player.xp += enemy.isBoss ? (enemy.bossData.isMini ? 150 : 500) : enemy.typeInfo.xp; 
+                    
+                    if (enemy.isBoss) { 
+                        bossActive = false; bossEntity = null; document.getElementById('boss-ui').classList.add('hidden');
+                        if(player.level >= 30 && !enemy.bossData.isMini) { gameOver(true); return; } 
+                    }
+                    
+                    enemies.splice(i, 1);
+                    if (player.xp >= player.xpNeeded && !bossActive) levelUp(); 
+                    updateUI();
+                }
+            }
+
+            for (let i = particles.length - 1; i >= 0; i--) { const p = particles[i]; if (p.life <= 0) particles.splice(i, 1); else p.update(); }
+            
+            let spawnRate = bossActive ? 150 : Math.max(20, 70 - (player.level * 2));
+            if (frame % spawnRate === 0) spawnEnemy();
+            frame++;
+        }
+
+        if (gameState === 'PLAYING' || gameState === 'UPGRADING') {
+            floorEffects.forEach(f => {
+                ctx.globalAlpha = f.life / 100;
+                ctx.drawImage(fireSprite, f.x - fireSprite.width/2, f.y - fireSprite.height/2);
+            });
+            ctx.globalAlpha = 1.0;
+            
+            coins.forEach(c => { ctx.drawImage(coinSprite, c.x - coinSprite.width/2 + Math.sin(frame/10)*3, c.y - coinSprite.height/2); });
+
+            if (player.aura.unlocked) {
+                let scale = (player.aura.radius * 2) / auraSprite.width;
+                ctx.save(); ctx.translate(player.x, player.y); ctx.scale(scale, scale); ctx.rotate(frame * 0.02);
+                ctx.globalAlpha = 0.3; ctx.drawImage(auraSprite, -auraSprite.width/2, -auraSprite.height/2);
+                ctx.restore(); ctx.globalAlpha = 1.0;
+            }
+
+            enemies.forEach(e => e.draw());
+            projectiles.forEach(p => p.draw());
+            enemyProjectiles.forEach(p => p.draw());
+            particles.forEach(p => p.draw());
+
+            if (playerSprites.length > 0) {
+                const pSprite = playerSprites[player.animFrame];
+                ctx.drawImage(pSprite, player.x - pSprite.width/2, player.y - pSprite.height/2);
+                
+                // Draw Hat
+                if (equipped.hat === 'Hat_Crown') {
+                    ctx.drawImage(hatSprite, player.x - hatSprite.width/2, player.y - player.radius - 10 + (player.animFrame === 1 ? 2 : 0));
+                }
+            }
+
+            // Draw Pet
+            if (equipped.pet === 'Pet_Bot') {
+                ctx.drawImage(petSprite, player.petX - petSprite.width/2, player.petY - petSprite.height/2);
+            }
+
+            if (player.orbitals.unlocked) {
+                for (let i = 0; i < player.orbitals.count; i++) {
+                    let angle = player.orbitals.angle + (i * (Math.PI * 2 / player.orbitals.count));
+                    let ox = player.x + Math.cos(angle) * player.orbitals.radius;
+                    let oy = player.y + Math.sin(angle) * player.orbitals.radius;
+                    ctx.save(); ctx.translate(ox, oy); ctx.rotate(angle * 4);
+                    ctx.drawImage(bladeSprite, -bladeSprite.width/2, -bladeSprite.height/2); ctx.restore();
+                }
+            }
+
+            if (player.spaceAttack.attacking) {
+                player.spaceAttack.pulse += 10;
+                let size = player.spaceAttack.pulse;
+                ctx.strokeStyle = `rgba(255, 255, 255, ${1 - size/player.spaceAttack.radius})`;
+                ctx.lineWidth = 4;
+                ctx.strokeRect(player.x - size/2, player.y - size/2, size, size);
+                if (player.spaceAttack.pulse >= player.spaceAttack.radius) player.spaceAttack.attacking = false;
+            }
+        }
+    }
+
+    window.addEventListener('resize', () => { canvas.width = window.innerWidth; canvas.height = window.innerHeight; });
+</script>
+
+</body>
+</html>
